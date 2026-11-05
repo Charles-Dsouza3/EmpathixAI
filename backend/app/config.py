@@ -2,8 +2,11 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    huggingfacehub_api_token: str
-    hf_model_repo_id: str = "Qwen/Qwen2.5-7B-Instruct"
+    groq_api_key: str = ""
+    groq_base_url: str = "https://api.groq.com/openai/v1"
+    text_model: str = "openai/gpt-oss-120b"
+    classifier_model: str = "openai/gpt-oss-20b"
+    vision_model: str = "qwen/qwen3.8-27b"
 
     vectorstore_dir: str = "./vectorstore"
     docs_dir: str = "./data/medical_docs"
@@ -15,11 +18,10 @@ class Settings(BaseSettings):
 
     app_timezone: str = "Asia/Kolkata"
 
-    log_level: str = "INFO"
-
     upload_dir: str = "./uploads"
     max_upload_size_mb: int = 10
-    vision_model_repo_id: str = "google/gemma-3-27b-it"
+
+    log_level: str = "INFO"
 
     firebase_credentials_path: str = ""
     firebase_credentials_json: str = ""
