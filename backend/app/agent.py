@@ -1,11 +1,11 @@
 from typing import TypedDict
 from langgraph.graph import StateGraph, END
 from langchain_core.messages import SystemMessage, HumanMessage, BaseMessage
+from langsmith import traceable
 
-from app.llm import generate_reply
+from app.llm import generate_reply, classify_text
 from app.rag import get_retriever
 from app.prompts import build_system_prompt
-from langsmith import traceable
 
 EMERGENCY_KEYWORDS = [
     "chest pain", "can't breathe", "cannot breathe", "difficulty breathing",
@@ -14,10 +14,8 @@ EMERGENCY_KEYWORDS = [
     "severe allergic reaction", "anaphylaxis", "poisoning",
 ]
 
-# First-person phrases indicating the speaker is personally injured/harmed,
-# regardless of cause (war, accident, assault, etc.) — these must NEVER be
-# redirected as off-topic, since the cause is irrelevant to the fact that
-# someone is describing their own current injury.
+# First-person phrases indicating the speaker is personally injured or harmed,
+# regardless of cause. These must never be redirected as off-topic.
 FIRST_PERSON_HARM_PATTERNS = [
     "i am injured", "i'm injured", "i've been injured", "i got injured",
     "i am hurt", "i'm hurt", "i got hurt", "i've been hurt",
@@ -25,6 +23,36 @@ FIRST_PERSON_HARM_PATTERNS = [
     "i have injuries", "i've gotten injuries", "i sustained",
     "i am a victim", "i'm a victim", "my injuries", "my wounds", "my wound",
 ]
+
+EMERGENCY_MESSAGES = {
+    "en": (
+        "This sounds like it could be a medical emergency. **Please call your local emergency "
+        "number or go to the nearest emergency room right away.** In India, you can call **112** "
+        "(or 108 for an ambulance) for immediate help.\n\n"
+        "I'm an AI assistant and can't provide emergency care, so please don't wait on a chatbot "
+        "response for something urgent."
+    ),
+    "hi": (
+        "यह एक चिकित्सा आपातकाल जैसा लग रहा है। **कृपया तुरंत अपने स्थानीय आपातकालीन नंबर पर कॉल करें "
+        "या नज़दीकी अस्पताल जाएं।** भारत में, तत्काल सहायता के लिए आप **112** (या एम्बुलेंस के लिए 108) "
+        "पर कॉल कर सकते हैं।\n\n"
+        "मैं एक AI सहायक हूं और आपातकालीन देखभाल प्रदान नहीं कर सकता, इसलिए कृपया किसी अत्यावश्यक स्थिति में "
+        "चैटबॉट के जवाब का इंतज़ार न करें।"
+    ),
+}
+
+OFF_TOPIC_MESSAGES = {
+    "en": (
+        "Hi there! I'm EmpathixAI, and I'm focused specifically on health and medical "
+        "questions, so I'll stay out of topics like that. If you have a symptom, condition, "
+        "or health concern you'd like to talk through, I'm glad to help with that."
+    ),
+    "hi": (
+        "नमस्ते! मैं एम्पैथिक्सएआई हूं, और मैं विशेष रूप से स्वास्थ्य और चिकित्सा प्रश्नों पर ध्यान "
+        "केंद्रित करता हूं, इसलिए मैं ऐसे विषयों से दूर रहूंगा। यदि आपको कोई लक्षण, स्थिति, या स्वास्थ्य "
+        "संबंधी चिंता है जिस पर आप बात करना चाहते हैं, तो मुझे मदद करने में खुशी होगी।"
+    ),
+}
 
 
 class TriageState(TypedDict):
@@ -54,14 +82,14 @@ def classify_urgency(state: TriageState) -> TriageState:
         SystemMessage(content=(
             "You are a triage classifier for a medical chatbot used by ONE individual person "
             "about their OWN health. Classify the message into exactly one word:\n\n"
-            "'emergency' — life-threatening, needs IMMEDIATE care right now (e.g. chest pain, "
+            "'emergency': life-threatening, needs IMMEDIATE care right now (e.g. chest pain, "
             "can't breathe, unconscious, severe bleeding, stroke symptoms, suicidal ideation).\n\n"
-            "'routine' — a genuine personal health question, or common symptoms like fever, cough, "
-            "cold, body ache, headache, sore throat, mild pain, nausea, etc. — even if uncomfortable, "
+            "'routine': a genuine personal health question, or common symptoms like fever, cough, "
+            "cold, body ache, headache, sore throat, mild pain, nausea, etc. Even if uncomfortable, "
             "these are NOT emergencies unless combined with a specific danger sign above.\n\n"
-            "'non_medical' — no personal health content at all (small talk, politics, news, trivia).\n\n"
+            "'non_medical': no personal health content at all (small talk, politics, news, trivia).\n\n"
             "CRITICAL RULE: If the message describes the SPEAKER'S OWN current symptoms or injuries, "
-            "classify as 'emergency' or 'routine', NEVER 'non_medical' — the cause is irrelevant.\n\n"
+            "classify as 'emergency' or 'routine', NEVER 'non_medical'. The cause is irrelevant.\n\n"
             "Examples:\n"
             "'I have high fever, body ache, cold and cough' -> routine\n"
             "'I have a mild headache' -> routine\n"
@@ -73,7 +101,7 @@ def classify_urgency(state: TriageState) -> TriageState:
         HumanMessage(content=state["user_message"]),
     ]
     try:
-        raw = generate_reply(classification_prompt, max_tokens=10).strip().lower()
+        raw = classify_text(classification_prompt).strip().lower()
         first_word = raw.split()[0].strip(".,:;\"'") if raw else ""
 
         if first_word in ("emergency", "routine", "non_medical"):
@@ -95,37 +123,6 @@ def route_after_classification(state: TriageState) -> str:
     return state["urgency"]
 
 
-EMERGENCY_MESSAGES = {
-    "en": (
-        "This sounds like it could be a medical emergency. **Please call your local emergency "
-        "number or go to the nearest emergency room right away.** In India, you can call **112** "
-        "(or 108 for an ambulance) for immediate help.\n\n"
-        "I'm an AI assistant and can't provide emergency care — please don't wait on a chatbot "
-        "response for something urgent."
-    ),
-    "hi": (
-        "यह एक चिकित्सा आपातकाल जैसा लग रहा है। **कृपया तुरंत अपने स्थानीय आपातकालीन नंबर पर कॉल करें "
-        "या नज़दीकी अस्पताल जाएं।** भारत में, तत्काल सहायता के लिए आप **112** (या एम्बुलेंस के लिए 108) "
-        "पर कॉल कर सकते हैं।\n\n"
-        "मैं एक AI सहायक हूं और आपातकालीन देखभाल प्रदान नहीं कर सकता — कृपया किसी अत्यावश्यक स्थिति में "
-        "चैटबॉट के जवाब का इंतज़ार न करें।"
-    ),
-}
-
-OFF_TOPIC_MESSAGES = {
-    "en": (
-        "Hi there! I'm EmpathixAI, and I'm focused specifically on health and medical "
-        "questions. If you have a symptom, condition, "
-        "or health concern you'd like to talk through, I'm glad to help with that."
-    ),
-    "hi": (
-        "नमस्ते! मैं एम्पैथिक्सएआई हूं, और मैं विशेष रूप से स्वास्थ्य और चिकित्सा प्रश्नों पर ध्यान "
-        "केंद्रित करता हूं। यदि आपको कोई लक्षण, स्थिति, या स्वास्थ्य "
-        "संबंधी चिंता है जिस पर आप बात करना चाहते हैं, तो मुझे मदद करने में खुशी होगी।"
-    ),
-}
-
-
 @traceable(name="emergency_response", run_type="chain")
 def emergency_response(state: TriageState) -> TriageState:
     language = state.get("language", "en")
@@ -142,6 +139,7 @@ def off_topic_response(state: TriageState) -> TriageState:
     return state
 
 
+@traceable(name="retrieve_context", run_type="retriever")
 def retrieve_context(state: TriageState) -> TriageState:
     try:
         retriever = get_retriever(k=4)
@@ -151,7 +149,6 @@ def retrieve_context(state: TriageState) -> TriageState:
     state["context"] = "\n\n---\n\n".join(d.page_content for d in docs)
     state["sources"] = list({d.metadata.get("source", "unknown") for d in docs})
     return state
-
 
 
 @traceable(name="generate_answer", run_type="chain")
