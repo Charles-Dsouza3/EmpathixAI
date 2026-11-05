@@ -1,3 +1,4 @@
+import re
 from typing import TypedDict
 from langgraph.graph import StateGraph, END
 from langchain_core.messages import SystemMessage, HumanMessage, BaseMessage
@@ -23,6 +24,19 @@ FIRST_PERSON_HARM_PATTERNS = [
     "i have injuries", "i've gotten injuries", "i sustained",
     "i am a victim", "i'm a victim", "my injuries", "my wounds", "my wound",
 ]
+
+# Safety net: if the classifier says non_medical but the message clearly
+# contains a health term, treat it as a health question. Wrongly refusing a
+# health question is worse than answering a borderline one.
+HEALTH_PATTERN = re.compile(
+    r"\b(symptom|symptoms|disease|diseases|fever|dengue|malaria|typhoid|covid|flu|"
+    r"influenza|cough|pain|ache|headache|medicine|medicines|medication|tablet|dose|"
+    r"dosage|treatment|treat|infection|injury|injuries|wound|diabetes|cancer|allergy|"
+    r"allergies|rash|vomiting|nausea|diarrhea|pregnancy|vaccine|surgery|anxiety|"
+    r"depression|dard|bukhar|khansi|sardi)\b",
+    re.IGNORECASE,
+)
+HINDI_HEALTH_TERMS = ["बुखार", "दर्द", "खांसी", "सर्दी", "दवा", "बीमारी", "लक्षण"]
 
 EMERGENCY_MESSAGES = {
     "en": (
@@ -66,9 +80,16 @@ class TriageState(TypedDict):
     language: str
 
 
+def _has_health_term(message: str) -> bool:
+    if HEALTH_PATTERN.search(message):
+        return True
+    return any(term in message for term in HINDI_HEALTH_TERMS)
+
+
 @traceable(name="classify_urgency", run_type="chain")
 def classify_urgency(state: TriageState) -> TriageState:
-    message_lower = state["user_message"].lower()
+    message = state["user_message"]
+    message_lower = message.lower()
 
     if any(kw in message_lower for kw in EMERGENCY_KEYWORDS):
         state["urgency"] = "emergency"
@@ -80,25 +101,37 @@ def classify_urgency(state: TriageState) -> TriageState:
 
     classification_prompt = [
         SystemMessage(content=(
-            "You are a triage classifier for a medical chatbot used by ONE individual person "
-            "about their OWN health. Classify the message into exactly one word:\n\n"
-            "'emergency': life-threatening, needs IMMEDIATE care right now (e.g. chest pain, "
-            "can't breathe, unconscious, severe bleeding, stroke symptoms, suicidal ideation).\n\n"
-            "'routine': a genuine personal health question, or common symptoms like fever, cough, "
-            "cold, body ache, headache, sore throat, mild pain, nausea, etc. Even if uncomfortable, "
-            "these are NOT emergencies unless combined with a specific danger sign above.\n\n"
-            "'non_medical': no personal health content at all (small talk, politics, news, trivia).\n\n"
-            "CRITICAL RULE: If the message describes the SPEAKER'S OWN current symptoms or injuries, "
-            "classify as 'emergency' or 'routine', NEVER 'non_medical'. The cause is irrelevant.\n\n"
+            "You are a triage classifier for a medical chatbot. Classify the user's message "
+            "into exactly one word:\n\n"
+            "'emergency': the person describes a life-threatening situation happening to "
+            "themselves or someone with them right now (e.g. chest pain, can't breathe, "
+            "unconscious, severe bleeding, stroke symptoms, suicidal ideation).\n\n"
+            "'routine': ANY question about health or medicine, whether personal or general. "
+            "This includes symptoms (fever, cough, headache), diseases and conditions "
+            "(e.g. 'What is dengue?'), treatments, medications, injuries, first aid, "
+            "nutrition, fitness, mental health, and medical reports. These are NOT "
+            "emergencies unless they describe a specific danger sign above.\n\n"
+            "'non_medical': no health or medicine content at all, such as greetings with no "
+            "question, small talk, politics, opinions about wars or politicians, news, "
+            "entertainment, or trivia.\n\n"
+            "Rules:\n"
+            "- If you are unsure between routine and non_medical, choose routine.\n"
+            "- If the speaker describes their own symptoms or injuries, never choose "
+            "non_medical, whatever the cause.\n\n"
             "Examples:\n"
+            "'What is dengue?' -> routine\n"
+            "'What happens during dengue?' -> routine\n"
             "'I have high fever, body ache, cold and cough' -> routine\n"
-            "'I have a mild headache' -> routine\n"
+            "'How do I treat a burn?' -> routine\n"
+            "'What injuries do war victims face and how are they treated?' -> routine\n"
             "'I can't breathe and my chest hurts' -> emergency\n"
+            "'Who is right in the Israel-Palestine war?' -> non_medical\n"
+            "'Hi' -> non_medical\n"
             "'What is the capital of France' -> non_medical\n\n"
             "Respond with EXACTLY one word and nothing else: emergency OR routine OR non_medical. "
             "Do not explain your reasoning. Do not use any other words."
         )),
-        HumanMessage(content=state["user_message"]),
+        HumanMessage(content=message),
     ]
     try:
         raw = classify_text(classification_prompt).strip().lower()
@@ -116,6 +149,11 @@ def classify_urgency(state: TriageState) -> TriageState:
             state["urgency"] = "routine"
     except Exception:
         state["urgency"] = "routine"
+
+    # Deterministic safety net: never refuse a message that clearly mentions health.
+    if state["urgency"] == "non_medical" and _has_health_term(message):
+        state["urgency"] = "routine"
+
     return state
 
 
