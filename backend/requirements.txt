@@ -1,8 +1,9 @@
 fastapi==0.115.0
-uvicorn==0.30.6
+uvicorn[standard]==0.30.6
 langchain==0.3.1
 langchain-community==0.3.1
 langchain-huggingface==0.1.2
+huggingface_hub==0.36.2
 sentence-transformers==3.1.1
 chromadb==0.5.23
 pydantic==2.9.2
@@ -16,12 +17,8 @@ pypdf==4.3.1
 tzdata==2024.1
 python-docx==1.1.2
 Pillow==10.4.0
-langgraph==0.2.60
-ragas==0.4.3
-datasets==5.0.1
-pytest==8.3.3
-httpx==0.28.1
-pytest-cov==5.0.0
+langgraph==1.2.11
 langsmith==0.1.147
-firebase_admin==7.5.0
+firebase-admin==7.5.0
+httpx==0.28.1
 openai==3.42.1
