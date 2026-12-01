@@ -1,4 +1,5 @@
 import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
 import { useTranslation } from "react-i18next";
 import { getUploadUrl } from "../api/client";
 
@@ -13,6 +14,28 @@ function formatTime(iso) {
     return "";
   }
 }
+
+// Models sometimes put <br> tags in their replies. Outside tables they become
+// real line breaks. Inside table rows a line break would break the row, so
+// they become spaces there.
+function cleanModelMarkdown(text) {
+  return text
+    .split("\n")
+    .map((line) =>
+      line.trimStart().startsWith("|")
+        ? line.replace(/<br\s*\/?>/gi, " ")
+        : line.replace(/<br\s*\/?>/gi, "\n")
+    )
+    .join("\n");
+}
+
+const markdownComponents = {
+  table: ({ node, ...props }) => (
+    <div className="table-wrap">
+      <table {...props} />
+    </div>
+  ),
+};
 
 export default function MessageBubble({ message }) {
   const { t } = useTranslation();
@@ -57,7 +80,9 @@ export default function MessageBubble({ message }) {
         <p className="text-[15px] leading-relaxed text-ink whitespace-pre-wrap">{message.content}</p>
       ) : (
         <div className="text-[15px] leading-relaxed text-ink prose-chat">
-          <ReactMarkdown>{message.content}</ReactMarkdown>
+          <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>
+            {cleanModelMarkdown(message.content)}
+          </ReactMarkdown>
         </div>
       )}
 
