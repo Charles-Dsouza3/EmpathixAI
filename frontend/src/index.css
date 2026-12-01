@@ -151,6 +151,26 @@
   .prose-chat ul { list-style: disc; @apply pl-5 my-2 space-y-1; }
   .prose-chat ol { list-style: decimal; @apply pl-5 my-2 space-y-1; }
   .prose-chat li { @apply leading-relaxed; }
+
+  .prose-chat h1,
+  .prose-chat h2,
+  .prose-chat h3,
+  .prose-chat h4 {
+    @apply font-display font-semibold text-ink mt-4 mb-1.5;
+  }
+  .prose-chat h1 { @apply text-xl; }
+  .prose-chat h2 { @apply text-lg; }
+  .prose-chat h3 { @apply text-base; }
+  .prose-chat h4 { @apply text-sm; }
+
+  .prose-chat hr { @apply my-3 border-hairline; }
+
+  .prose-chat .table-wrap { @apply my-3 overflow-x-auto; }
+  .prose-chat table { @apply w-full border-collapse text-sm; }
+  .prose-chat th {
+    @apply text-left font-mono text-[11px] uppercase tracking-wide text-mist px-3 py-2 border-b border-hairline bg-sage/5;
+  }
+  .prose-chat td { @apply px-3 py-2 align-top border-b border-hairline; }
 }
 
 @media (prefers-reduced-motion: reduce) {
