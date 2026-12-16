@@ -3,7 +3,7 @@ import uuid
 import os
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.staticfiles import StaticFiles
+
 
 from app.config import settings
 from app.database import init_db
@@ -63,5 +63,3 @@ def health_check():
 
 app.include_router(sessions.router)
 app.include_router(chat.router)
-
-app.mount("/uploads", StaticFiles(directory=settings.upload_dir), name="uploads")

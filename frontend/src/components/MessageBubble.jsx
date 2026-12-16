@@ -1,7 +1,9 @@
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { useTranslation } from "react-i18next";
-import { getUploadUrl } from "../api/client";
+import { useEffect, useState } from "react";
+import { useAuth } from "../hooks/useAuth";
+import { fetchImage } from "../api/client";
 
 function formatTime(iso) {
   try {
@@ -41,9 +43,26 @@ export default function MessageBubble({ message }) {
   const { t } = useTranslation();
   const isUser = message.role === "user";
 
-  const imageUrl = message.attachment_type === "image"
-    ? (message._localFile ? URL.createObjectURL(message._localFile) : getUploadUrl(message.attachment_path))
-    : null;
+  const { user } = useAuth();
+  const [imageUrl, setImageUrl] = useState(null);
+  const { attachment_type, attachment_path, _localFile } = message;
+  useEffect(() => {
+    if (attachment_type !== "image") return;
+    const controller = new AbortController();
+    let url;
+    async function load() {
+      const blob = _localFile || await fetchImage(attachment_path, await user?.getIdToken(), controller.signal);
+      if (!controller.signal.aborted) {
+        url = URL.createObjectURL(blob);
+        setImageUrl(url);
+      }
+    }
+    load().catch(() => { if (!controller.signal.aborted) setImageUrl(null); });
+    return () => {
+      controller.abort();
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [attachment_type, attachment_path, _localFile, user]);
 
   return (
     <div className="border-t border-hairline pt-4">
@@ -66,7 +85,7 @@ export default function MessageBubble({ message }) {
         <img
           src={imageUrl}
           alt={message.attachment_filename || "Uploaded image"}
-          className="mb-2 max-w-xs max-h-64 rounded-sm border border-hairline object-cover"
+          className="mb-2 max-w-full sm:max-w-xs max-h-64 rounded-sm border border-hairline object-cover"
         />
       )}
       {message.attachment_type === "document" && (
@@ -80,7 +99,7 @@ export default function MessageBubble({ message }) {
         <p className="text-[15px] leading-relaxed text-ink whitespace-pre-wrap">{message.content}</p>
       ) : (
         <div className="text-[15px] leading-relaxed text-ink prose-chat">
-          <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>
+          <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents} skipHtml disallowedElements={["img"]}>
             {cleanModelMarkdown(message.content)}
           </ReactMarkdown>
         </div>

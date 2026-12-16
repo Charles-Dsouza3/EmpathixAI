@@ -49,14 +49,14 @@ export default function InputBox({ onSend, disabled }) {
   };
 
   const handleKeyDown = (e) => {
-    if (e.key === "Enter" && !e.shiftKey) {
+    if (!e.nativeEvent.isComposing && e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
       handleSubmit(e);
     }
   };
 
   return (
-    <form onSubmit={handleSubmit} className="border-t border-hairline bg-paper px-6 sm:px-10 py-4">
+    <form onSubmit={handleSubmit} className="border-t border-hairline bg-paper px-3 sm:px-10 py-4">
       {file && (
         <div className="mb-2 inline-flex items-center gap-2 border border-hairline rounded-sm bg-sage/5 px-2 py-1.5">
           {filePreviewUrl ? (
@@ -76,8 +76,8 @@ export default function InputBox({ onSend, disabled }) {
         </div>
       )}
 
-      <div className="flex items-end gap-3 border border-hairline rounded-sm bg-white/60
-                       focus-within:border-mist/60 transition-colors px-4 py-3">
+      <div className="flex items-center gap-2 border border-hairline rounded-sm bg-ink/[0.025]
+                       focus-within:border-mist/60 transition-colors px-2 py-2">
         <input
           ref={fileInputRef}
           type="file"
@@ -91,9 +91,12 @@ export default function InputBox({ onSend, disabled }) {
           disabled={disabled}
           aria-label="Attach a file or image"
           title="Attach an image or document"
-          className="shrink-0 text-ink/40 hover:text-sage-dark transition-colors text-lg leading-none pb-0.5 disabled:opacity-30"
+          className="grid size-11 shrink-0 place-items-center rounded-md border border-sage/30 bg-sage/10 text-sage-dark hover:bg-sage/20 focus-visible:outline-2 focus-visible:outline-mist disabled:opacity-40"
         >
-          📎
+          <svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none"
+            stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+            <path d="m20 11-9 9a6 6 0 0 1-8.5-8.5l9-9a4 4 0 0 1 5.66 5.66l-9 9A2 2 0 0 1 5.33 14.33L14 5.66" transform="translate(1 0)" />
+          </svg>
         </button>
 
         <textarea
@@ -104,14 +107,14 @@ export default function InputBox({ onSend, disabled }) {
           rows={1}
           placeholder={t("inputPlaceholder")}
           disabled={disabled}
-          className="flex-1 resize-none bg-transparent outline-none text-[15px] leading-relaxed
-                     placeholder:text-ink/30 overflow-y-auto"
+          className="min-w-0 flex-1 resize-none bg-transparent outline-none text-[15px] leading-relaxed
+                     placeholder:text-ink/60 overflow-y-auto"
           style={{ maxHeight: MAX_HEIGHT_PX }}
         />
         <button
           type="submit"
           disabled={disabled || (!value.trim() && !file)}
-          className="shrink-0 stamp-btn font-mono text-xs uppercase tracking-wide px-4 py-2 rounded-sm
+          className="shrink-0 stamp-btn font-mono text-xs uppercase tracking-wide px-2 sm:px-4 py-2 rounded-sm
                      bg-sage-dark text-paper hover:bg-ink transition-colors
                      disabled:opacity-30 disabled:cursor-not-allowed"
         >

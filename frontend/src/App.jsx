@@ -6,6 +6,12 @@ import { useChat } from "./hooks/useChat";
 import { useAuth } from "./hooks/useAuth";
 
 function App() {
+  const { user, loading } = useAuth();
+  if (loading) return <div className="h-screen bg-paper" role="status" aria-label="Loading" />;
+  return <ChatWorkspace key={user ? "user:" + user.uid : "guest"} />;
+}
+
+function ChatWorkspace() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const { user, signOut } = useAuth();

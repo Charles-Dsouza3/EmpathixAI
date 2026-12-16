@@ -1,3 +1,6 @@
+import os
+from fastapi.responses import FileResponse
+from app.database import ChatMessage, ChatSession
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form, Request
 from sqlalchemy.orm import Session as DBSession
 from langchain_core.messages import HumanMessage, AIMessage
@@ -8,7 +11,7 @@ from app.models import ChatRequest, ChatResponse
 from app.llm import generate_vision_reply
 from app.prompts import build_system_prompt
 from app.attachments import save_upload, extract_document_text, image_to_data_url, get_full_path
-from app.agent import run_triage
+from app.agent import run_triage, urgent_signal, EMERGENCY_MESSAGES
 from app.auth import get_current_identity
 
 router = APIRouter(prefix="/chat", tags=["chat"])
@@ -67,7 +70,10 @@ async def send_message_with_attachment(
     saved_filename, attachment_type, original_filename = await save_upload(file)
     full_path = get_full_path(saved_filename)
 
-    if attachment_type == "image":
+    if urgent_signal(message):
+        reply_text = EMERGENCY_MESSAGES.get(language, EMERGENCY_MESSAGES["en"])
+        urgency, sources, user_note = "emergency", [], message
+    elif attachment_type == "image":
         system_prompt = build_system_prompt("", language)
         try:
             reply_text = generate_vision_reply(system_prompt, message, image_to_data_url(full_path))
@@ -103,3 +109,17 @@ async def send_message_with_attachment(
     crud.add_message(db, session_id, "assistant", reply_text)
 
     return ChatResponse(session_id=session_id, reply=reply_text, sources=sources, urgency=urgency)
+
+@router.get("/uploads/{filename}")
+def read_image(filename: str, request: Request, db: DBSession = Depends(get_db)):
+    owner = get_current_identity(request)
+    saved = db.query(ChatMessage).join(ChatSession, ChatSession.id == ChatMessage.session_id).filter(
+        ChatSession.user_id == owner,
+        ChatMessage.attachment_path == filename,
+        ChatMessage.attachment_type == "image",
+    ).first()
+    if not saved or not os.path.isfile(get_full_path(filename)):
+        raise HTTPException(404, "Image not found")
+    return FileResponse(get_full_path(filename), headers={
+        "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff",
+    })

@@ -41,7 +41,7 @@ async def save_upload(file: UploadFile) -> tuple[str, str, str]:
     """
     _ensure_upload_dir()
 
-    contents = await file.read()
+    contents = await file.read(settings.max_upload_size_mb * 1024 * 1024 + 1)
     attachment_type = validate_and_classify(file.filename, len(contents))
 
     ext = Path(file.filename).suffix.lower()

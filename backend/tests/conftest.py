@@ -43,5 +43,6 @@ def client(test_engine):
 
     app.dependency_overrides[get_db] = override_get_db
     with TestClient(app) as c:
+        c.headers["X-Anonymous-Id"] = "9bb37443-c3a9-4b51-a446-bb62844b6abf"
         yield c
     app.dependency_overrides.clear()

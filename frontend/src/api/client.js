@@ -82,6 +82,10 @@ export async function sendMessageWithAttachment(sessionId, message, file, langua
   return handleResponse(res);
 }
 
-export function getUploadUrl(savedFilename) {
-  return `${API_BASE_URL}/uploads/${savedFilename}`;
+export async function fetchImage(filename, token, signal) {
+  const response = await fetch(API_BASE_URL + "/chat/uploads/" + encodeURIComponent(filename), {
+    headers: await buildHeaders(token), signal,
+  });
+  if (!response.ok) throw new Error("Image unavailable");
+  return response.blob();
 }

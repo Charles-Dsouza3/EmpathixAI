@@ -1,160 +1,97 @@
-import { useState, useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useAuth } from "../hooks/useAuth";
 
-const TABS = ["Google", "Email"];
-
 export default function AuthModal({ open, onClose }) {
-  const [tab, setTab] = useState("Google");
+  return open ? <AccessDialog onClose={onClose} /> : null;
+}
+
+function AccessDialog({ onClose }) {
+  const dialog = useRef(null);
+  const [signup, setSignup] = useState(false);
+  const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
-  const [loading, setLoading] = useState(false);
-
-  const {
-    signInWithGoogle, signUpWithEmail, signInWithEmail,
-    sendPhoneOtp, confirmPhoneOtp,
-  } = useAuth();
-
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [emailMode, setEmailMode] = useState("signin"); // "signin" | "signup"
-
-  const [phone, setPhone] = useState("");
-  const [otpSent, setOtpSent] = useState(false);
-  const [otpCode, setOtpCode] = useState("");
+  const { signInWithGoogle, signUpWithEmail, signInWithEmail } = useAuth();
+  const title = signup ? "Create account" : "Sign in";
+  const field = "block mt-1 w-full rounded-sm border border-hairline bg-ink/[.03] px-3 py-2.5 focus:outline-mist";
 
   useEffect(() => {
-  if (open) {
-    setEmail("");
-    setPassword("");
-    setPhone("");
-    setOtpCode("");
-    setOtpSent(false);
-    setError("");
-  }
-}, [open]);
+    const el = dialog.current;
+    el.showModal();
+    return () => el.close();
+  }, []);
 
-  if (!open) return null;
-
-  const runAction = async (fn) => {
+  async function run(action) {
+    if (pending) return;
+    setPending(true);
     setError("");
-    setLoading(true);
     try {
-      await fn();
+      await action();
       onClose();
-    } catch (e) {
-      setError(e.message.replace("Firebase: ", ""));
-    } finally {
-      setLoading(false);
+    } catch (err) {
+      setError({
+        "auth/invalid-credential": "Check your email and password and try again.",
+        "auth/email-already-in-use": "This email is already registered. Try signing in.",
+        "auth/popup-closed-by-user": "Google sign-in was cancelled.",
+        "auth/weak-password": "Choose a stronger password.",
+      }[err.code] || "Couldn’t connect. Please try again.");
+      setPending(false);
     }
-  };
+  }
 
-  const handleGoogle = () => runAction(signInWithGoogle);
-
-  const handleEmailSubmit = (e) => {
-    e.preventDefault();
-    runAction(() =>
-      emailMode === "signup" ? signUpWithEmail(email, password) : signInWithEmail(email, password)
-    );
-  };
-
-  const handleSendOtp = async (e) => {
-    e.preventDefault();
-    setError("");
-    setLoading(true);
-    try {
-      await sendPhoneOtp(phone, "recaptcha-container");
-      setOtpSent(true);
-    } catch (e) {
-      setError(e.message.replace("Firebase: ", ""));
-    } finally {
-      setLoading(false);
+  function submit(event) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    const password = data.get("password");
+    if (signup && password !== data.get("confirm")) {
+      setError("Passwords don’t match. Enter the same password twice.");
+      return;
     }
-  };
-
-  const handleConfirmOtp = (e) => {
-    e.preventDefault();
-    runAction(() => confirmPhoneOtp(otpCode));
-  };
+    const authenticate = signup ? signUpWithEmail : signInWithEmail;
+    run(() => authenticate(data.get("email").trim(), password));
+  }
 
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-ink/30 px-4">
-      <div className="w-full max-w-sm bg-paper border border-hairline rounded-sm shadow-xl">
-        <div className="flex items-center justify-between px-5 pt-5 pb-3 border-b border-hairline">
-          <div>
-            <p className="font-mono text-[10px] uppercase tracking-widest text-mist">Patient Access</p>
-            <h2 className="font-display text-lg font-semibold text-ink">Sign in to EmpathixAI</h2>
+    <dialog ref={dialog} aria-labelledby="access-title" className="m-auto w-[min(92vw,48rem)] max-h-[92dvh] rounded-lg border border-hairline bg-paper text-ink shadow-xl backdrop:bg-black/45"
+      onCancel={e => { e.preventDefault(); if (!pending) onClose(); }}>
+      <div className="relative overflow-hidden md:grid md:grid-cols-2">
+        <aside aria-hidden="true" className={`access-panel relative flex flex-col justify-between overflow-hidden bg-ink p-5 text-paper md:absolute md:left-0 md:inset-y-0 md:w-1/2 md:p-9 motion-safe:md:transition-transform md:duration-500 ${signup ? "md:translate-x-full" : ""}`}>
+          <span className="font-display text-xl font-bold">EmpathixAI</span>
+          <p className="hidden font-display text-5xl font-semibold leading-tight md:block">
+            {signup ? <>Start your<br />health journal.</> : <>Pick up where<br />you left off.</>}
+          </p>
+          <svg viewBox="0 0 320 100" className="hidden w-full text-sage-light md:block" fill="none" stroke="currentColor" strokeWidth="2">
+            <path d="M0 54H58Q67 34 76 54H104L114 68L128 6L142 93L153 54H180Q200 17 220 54H320"/>
+          </svg>
+        </aside>
+        <form onSubmit={submit} className={`space-y-4 p-6 md:min-h-[32rem] md:p-9 ${signup ? "" : "md:col-start-2"}`}>
+          <div className="flex items-center justify-between">
+            <h2 id="access-title" className="font-display text-3xl font-semibold">{title}</h2>
+            <button type="button" aria-label="Close" disabled={pending} onClick={onClose} className="size-10 rounded hover:bg-sage/10">✕</button>
           </div>
-          <button onClick={onClose} aria-label="Close" className="text-ink/40 hover:text-ink font-mono text-sm">✕</button>
-        </div>
-
-        <div className="flex border-b border-hairline">
-          {TABS.map((t) => (
-            <button
-              key={t}
-              onClick={() => { setTab(t); setError(""); }}
-              className={`flex-1 py-2.5 font-mono text-[11px] uppercase tracking-wide transition-colors
-                ${tab === t ? "text-sage-dark border-b-2 border-sage-dark -mb-px" : "text-ink/40 hover:text-ink/70"}`}
-            >
-              {t}
-            </button>
-          ))}
-        </div>
-
-        <div className="px-5 py-5">
-          {error && (
-            <p className="mb-3 text-xs font-mono text-pulse border border-pulse/30 bg-pulse/5 rounded-sm px-3 py-2">
-              {error}
-            </p>
-          )}
-
-          {tab === "Google" && (
-            <button
-              onClick={handleGoogle}
-              disabled={loading}
-              className="w-full stamp-btn rounded-sm bg-sage/10 hover:bg-sage/20 text-ink font-mono text-xs uppercase tracking-wide py-2.5 disabled:opacity-50"
-            >
-              Continue with Google
-            </button>
-          )}
-
-          {tab === "Email" && (
-            <form onSubmit={handleEmailSubmit} className="space-y-3">
-              <input
-                type="email"
-                placeholder="Email address"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                required
-                autoComplete={emailMode === "signup" ? "off" : "email"}
-                className="w-full border border-hairline rounded-sm bg-white/60 px-3 py-2 text-sm outline-none focus:border-mist/60"
-              />
-              <input
-                type="password"
-                placeholder="Password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                required
-                minLength={6}
-                autoComplete={emailMode === "signup" ? "new-password" : "current-password"}
-                className="w-full border border-hairline rounded-sm bg-white/60 px-3 py-2 text-sm outline-none focus:border-mist/60"
-                />
-              <button
-                type="submit"
-                disabled={loading}
-                className="w-full stamp-btn rounded-sm bg-sage-dark hover:bg-ink text-paper font-mono text-xs uppercase tracking-wide py-2.5 disabled:opacity-50"
-              >
-                {emailMode === "signup" ? "Create account" : "Sign in"}
-              </button>
-              <button
-                type="button"
-                onClick={() => setEmailMode((m) => (m === "signup" ? "signin" : "signup"))}
-                className="w-full text-center font-mono text-[11px] text-mist hover:underline"
-              >
-                {emailMode === "signup" ? "Already have an account? Sign in" : "New here? Create an account"}
-              </button>
-            </form>
-          )}
-        </div>
+          <button type="button" disabled={pending} onClick={() => run(signInWithGoogle)}
+            className="w-full rounded-sm border border-hairline py-2.5 text-sm font-medium hover:bg-sage/10">Continue with Google</button>
+          <div className="flex items-center gap-3 font-mono text-xs text-ink/70"><hr className="grow border-hairline"/>or use email<hr className="grow border-hairline"/></div>
+          <label className="block text-sm">Email address
+            <input name="email" type="email" required autoComplete="email" className={field} />
+          </label>
+          <label className="block text-sm">Password
+            <input key={String(signup)} name="password" type="password" required minLength={signup ? 6 : undefined}
+              placeholder={signup ? "At least 6 characters" : undefined}
+              autoComplete={signup ? "new-password" : "current-password"} className={field} />
+          </label>
+          {signup && <label className="block text-sm">Confirm password
+            <input name="confirm" type="password" required autoComplete="new-password" className={field} />
+          </label>}
+          {error && <p role="alert" className="text-sm text-pulse">{error}</p>}
+          <button disabled={pending} className="stamp-btn w-full rounded-sm bg-sage-dark py-3 font-mono text-xs uppercase tracking-wide text-paper hover:bg-ink disabled:opacity-60">
+            {pending ? "Please wait…" : title}
+          </button>
+          <p className="text-center text-sm">{signup ? "Already registered?" : "New here?"}{" "}
+            <button type="button" disabled={pending} className="font-semibold text-sage-dark underline underline-offset-4"
+              onClick={() => { setSignup(!signup); setError(""); }}>{signup ? "Sign in" : "Create account"}</button>
+          </p>
+        </form>
       </div>
-    </div>
+    </dialog>
   );
 }

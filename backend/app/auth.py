@@ -2,7 +2,7 @@ import json
 import uuid
 import firebase_admin
 from firebase_admin import credentials, auth as firebase_auth
-from fastapi import Request
+from fastapi import Request, HTTPException
 
 from app.config import settings
 
@@ -41,7 +41,7 @@ def get_current_identity(request: Request) -> str:
             decoded = firebase_auth.verify_id_token(token)
             return f"user:{decoded['uid']}"
         except Exception:
-            pass  # fall through to anonymous handling below
+            raise HTTPException(401, "Sign in again to continue") from None
 
     anon_id = request.headers.get("X-Anonymous-Id", "").strip()
     if anon_id:
@@ -52,4 +52,4 @@ def get_current_identity(request: Request) -> str:
         except ValueError:
             pass
 
-    return "anon:unknown"
+    raise HTTPException(401, "Valid session identity required")
