@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
+import { revealTheme } from "../themeReveal";
 import { useTheme } from "../hooks/useTheme";
 
 const THEME_META = {
@@ -10,7 +12,16 @@ const THEME_META = {
 export default function ThemeSwitcher() {
   const { theme, setTheme, themes } = useTheme();
   const [open, setOpen] = useState(false);
+  const trigger = useRef(null);
   const ref = useRef(null);
+
+  function selectTheme(next) {
+    // Close the menu before capturing the old palette.
+    flushSync(() => setOpen(false));
+    trigger.current.focus({ preventScroll: true });
+    if (next === theme) return;
+    revealTheme(trigger.current, () => flushSync(() => setTheme(next)));
+  }
 
   useEffect(() => {
     function handleClick(e) {
@@ -23,6 +34,7 @@ export default function ThemeSwitcher() {
   return (
     <div className="relative" ref={ref}>
       <button
+        ref={trigger}
         onClick={() => setOpen((o) => !o)}
         aria-haspopup="true"
         aria-expanded={open}
@@ -45,7 +57,7 @@ export default function ThemeSwitcher() {
             <button
               key={t}
               role="menuitem"
-              onClick={() => { setTheme(t); setOpen(false); }}
+              onClick={() => selectTheme(t)}
               className={`w-full flex items-center gap-3 px-3 py-2 text-left hover:bg-ink/[0.04] transition-colors ${theme === t ? "bg-sage/10" : ""}`}
             >
               <span

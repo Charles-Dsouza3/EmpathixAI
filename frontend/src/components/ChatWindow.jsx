@@ -26,10 +26,10 @@ export default function ChatWindow({ session, messages, loadingReply, onSend, er
             {session ? session.title : t("startNewChat")}
           </h2>
         </div>
-        <div className="hidden sm:block">
+        <div className="hidden min-w-0 xl:max-w-[800px] lg:block lg:flex-[3]">
           <EcgTrace active={loadingReply} />
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 items-center gap-2">
           <LanguageSwitcher />
           <ThemeSwitcher />
         </div>
